@@ -20,6 +20,8 @@ export async function selectContext(props: {
   apiKeys?: Record<string, string>;
   files: FileMap;
   providerSettings?: Record<string, IProviderSetting>;
+  model?: string;
+  provider?: string;
   promptId?: string;
   contextOptimization?: boolean;
   summary: string;
@@ -27,14 +29,20 @@ export async function selectContext(props: {
 }) {
   const { messages, env: serverEnv, apiKeys, files, providerSettings, summary, onFinish } = props;
 
-  let currentModel = DEFAULT_MODEL;
-  let currentProvider = DEFAULT_PROVIDER_NAME;
+  let currentModel = props.model ?? DEFAULT_MODEL;
+  let currentProvider = props.provider ?? DEFAULT_PROVIDER_NAME;
 
   const processedMessages = messages.map((message) => {
     if (message.role === 'user') {
       const { model, provider } = extractPropertiesFromMessage(message);
-      currentModel = model;
-      currentProvider = provider;
+
+      if (!props.model) {
+        currentModel = model;
+      }
+
+      if (!props.provider) {
+        currentProvider = provider;
+      }
 
       return message;
     } else if (message.role == 'assistant') {

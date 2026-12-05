@@ -14,20 +14,28 @@ export async function createSummary(props: {
   env?: Env;
   apiKeys?: Record<string, string>;
   providerSettings?: Record<string, IProviderSetting>;
+  model?: string;
+  provider?: string;
   promptId?: string;
   contextOptimization?: boolean;
   onFinish?: (resp: Awaited<ReturnType<typeof generateText>>) => void;
 }) {
   const { messages, env: serverEnv, apiKeys, providerSettings, onFinish } = props;
 
-  let currentModel = DEFAULT_MODEL;
-  let currentProvider = DEFAULT_PROVIDER_NAME;
+  let currentModel = props.model ?? DEFAULT_MODEL;
+  let currentProvider = props.provider ?? DEFAULT_PROVIDER_NAME;
 
   const processedMessages = messages.map((message) => {
     if (message.role === 'user') {
       const { model, provider } = extractPropertiesFromMessage(message);
-      currentModel = model;
-      currentProvider = provider;
+
+      if (!props.model) {
+        currentModel = model;
+      }
+
+      if (!props.provider) {
+        currentProvider = provider;
+      }
 
       return message;
     } else if (message.role == 'assistant') {

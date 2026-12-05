@@ -1,7 +1,12 @@
 import { globSync } from 'fast-glob';
 import fs from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { basename } from 'node:path';
 import { defineConfig, presetIcons, presetUno, transformerDirectives } from 'unocss';
+
+const require = createRequire(import.meta.url);
+const phIcons = require('@iconify-json/ph/icons.json');
+const svgSpinnersIcons = require('@iconify-json/svg-spinners/icons.json');
 
 const iconPaths = globSync('./icons/*.svg');
 
@@ -241,6 +246,8 @@ export default defineConfig({
       warn: true,
       collections: {
         ...customIconCollection,
+        ph: () => phIcons,
+        'svg-spinners': () => svgSpinnersIcons,
       },
       unit: 'em',
     }),

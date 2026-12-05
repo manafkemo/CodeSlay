@@ -18,6 +18,7 @@ import {
 } from './db';
 import { createMessage, getMessageAnnotations, getMessageText, hasMessageFlag, type AnyPart } from './messageMigration';
 import type { Snapshot } from './types';
+import { syncCurrentProjectToCloud } from '~/lib/codeslay/auth-billing/cloud-sync';
 import type { FileMap } from '~/lib/stores/files';
 import { logStore } from '~/lib/stores/logs'; // Import logStore
 import { workbenchStore } from '~/lib/stores/workbench';
@@ -713,6 +714,11 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
 
           await takeSnapshot(finalChatId, messages[messages.length - 1].id, workbenchStore.files.get(), chatSummary);
           invalidateChatCache(finalChatId);
+          void syncCurrentProjectToCloud({
+            localKey: finalChatId,
+            title: description.get(),
+            files: workbenchStore.files.get(),
+          }).catch(() => undefined);
 
           if (persistedUrlId) {
             invalidateChatCache(persistedUrlId);

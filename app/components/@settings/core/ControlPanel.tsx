@@ -18,8 +18,6 @@ import NetlifyTab from '~/components/@settings/tabs/netlify/NetlifyTab';
 import NotificationsTab from '~/components/@settings/tabs/notifications/NotificationsTab';
 import PluginTab from '~/components/@settings/tabs/plugins/PluginTab';
 import ProfileTab from '~/components/@settings/tabs/profile/ProfileTab';
-import CloudProvidersTab from '~/components/@settings/tabs/providers/cloud/CloudProvidersTab';
-import LocalProvidersTab from '~/components/@settings/tabs/providers/local/LocalProvidersTab';
 import SettingsTab from '~/components/@settings/tabs/settings/SettingsTab';
 import SupabaseTab from '~/components/@settings/tabs/supabase/SupabaseTab';
 import VercelTab from '~/components/@settings/tabs/vercel/VercelTab';
@@ -39,7 +37,9 @@ interface ControlPanelProps {
 }
 
 // Beta status for experimental features
-const BETA_TABS = new Set<TabType>(['local-providers', 'mcp']);
+const BETA_TABS = new Set<TabType>(['mcp']);
+
+const HIDDEN_PROVIDER_TABS = new Set<TabType>(['cloud-providers', 'local-providers']);
 
 const BetaLabel = () => (
   <div className="absolute top-2 right-2 px-1.5 py-0.5 rounded-full bg-purple-500/10 dark:bg-purple-500/20">
@@ -51,7 +51,6 @@ const NAV_GROUPS: { label: string; tabs: TabType[] }[] = [
   { label: 'Preferences', tabs: ['settings'] },
   { label: 'Account', tabs: ['profile', 'notifications'] },
   { label: 'Workspace', tabs: ['features', 'data', 'event-logs'] },
-  { label: 'AI Providers', tabs: ['cloud-providers', 'local-providers'] },
   { label: 'Integrations', tabs: ['connectors', 'mcp'] },
   { label: 'Extensions', tabs: ['plugins'] },
 ];
@@ -61,7 +60,6 @@ export const ControlPanel = ({ open, onClose, initialTab }: ControlPanelProps) =
   const [activeTab, setActiveTab] = useState<TabType | null>(null);
   const [loadingTab, setLoadingTab] = useState<TabType | null>(null);
   const [isDocumentationOpen, setIsDocumentationOpen] = useState(false);
-  const [hasVisitedCloudProviders, setHasVisitedCloudProviders] = useState(false);
 
   // Store values
   const tabConfiguration = useStore(tabConfigurationStore);
@@ -91,7 +89,7 @@ export const ControlPanel = ({ open, onClose, initialTab }: ControlPanelProps) =
     // Optimize user mode tab filtering
     return tabConfiguration.userTabs
       .filter((tab) => {
-        if (!tab?.id) {
+        if (!tab?.id || HIDDEN_PROVIDER_TABS.has(tab.id)) {
           return false;
         }
 
@@ -112,13 +110,9 @@ export const ControlPanel = ({ open, onClose, initialTab }: ControlPanelProps) =
       setLoadingTab(null);
     } else {
       // When opening, set initial tab if provided
-      if (initialTab) {
+      if (initialTab && !HIDDEN_PROVIDER_TABS.has(initialTab)) {
         setActiveTab(initialTab);
         setLoadingTab(null);
-
-        if (initialTab === 'cloud-providers') {
-          setHasVisitedCloudProviders(true);
-        }
       } else {
         setActiveTab(null);
       }
@@ -145,10 +139,6 @@ export const ControlPanel = ({ open, onClose, initialTab }: ControlPanelProps) =
         return <FeaturesTab />;
       case 'data':
         return <DataTab />;
-      case 'cloud-providers':
-        return <CloudProvidersTab />;
-      case 'local-providers':
-        return <LocalProvidersTab />;
       case 'connectors':
         return <ConnectorsTab />;
       case 'github':
@@ -216,10 +206,6 @@ export const ControlPanel = ({ open, onClose, initialTab }: ControlPanelProps) =
   const handleTabClick = (tabId: TabType) => {
     setLoadingTab(tabId);
     setActiveTab(tabId);
-
-    if (tabId === 'cloud-providers') {
-      setHasVisitedCloudProviders(true);
-    }
 
     // Acknowledge notifications based on tab
     switch (tabId) {
@@ -313,15 +299,15 @@ export const ControlPanel = ({ open, onClose, initialTab }: ControlPanelProps) =
                   </div>
                 </aside>
                 <main className="min-w-0 flex-1 overflow-y-auto modern-scrollbar p-6 md:px-10 md:py-8">
-                  {activeTab && activeTab !== 'cloud-providers' ? (
+                  {activeTab ? (
                     <div className="mx-auto max-w-5xl">{getTabComponent(activeTab)}</div>
-                  ) : !activeTab ? (
+                  ) : (
                     <div className="mx-auto max-w-5xl">
                       <DialogTitle className="mb-1 text-2xl font-semibold text-bolt-elements-textPrimary">
                         Control Panel
                       </DialogTitle>
                       <p className="mb-6 text-sm text-bolt-elements-textSecondary">
-                        Manage your account, preferences, providers, and connected services.
+                        Manage your account, preferences, and connected services.
                       </p>
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         {visibleTabs.map((tab, index) => (
@@ -347,14 +333,6 @@ export const ControlPanel = ({ open, onClose, initialTab }: ControlPanelProps) =
                           </div>
                         ))}
                       </div>
-                    </div>
-                  ) : null}
-                  {hasVisitedCloudProviders && (
-                    <div
-                      aria-hidden={activeTab !== 'cloud-providers'}
-                      className={classNames('mx-auto max-w-5xl', activeTab !== 'cloud-providers' && 'hidden')}
-                    >
-                      <CloudProvidersTab />
                     </div>
                   )}
                 </main>

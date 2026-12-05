@@ -1,38 +1,25 @@
-import { getApiKeysFromCookie, getProviderSettingsFromCookie } from '~/lib/api/cookies';
+import {
+  buildServerManagedModelInfo,
+  resolveServerAiExecutionTargets,
+  resolveServerAiProviderConfig,
+} from '~/lib/codeslay/ai-provider-config.server';
 import { LLMManager } from '~/lib/modules/llm/manager';
 import type { ModelInfo } from '~/lib/modules/llm/types';
 import type { ProviderInfo } from '~/types/model';
 
-let cachedProviders: ProviderInfo[] | null = null;
-let cachedDefaultProvider: ProviderInfo | null = null;
+function toProviderInfo(llmManager: LLMManager, providerName: string): ProviderInfo {
+  const provider = llmManager.getProvider(providerName) ?? llmManager.getDefaultProvider();
 
-function getProviderInfo(llmManager: LLMManager) {
-  if (!cachedProviders) {
-    cachedProviders = llmManager.getAllProviders().map((provider) => ({
-      name: provider.name,
-      staticModels: provider.staticModels,
-      getApiKeyLink: provider.getApiKeyLink,
-      labelForGetApiKey: provider.labelForGetApiKey,
-      icon: provider.icon,
-    }));
-  }
-
-  if (!cachedDefaultProvider) {
-    const defaultProvider = llmManager.getDefaultProvider();
-    cachedDefaultProvider = {
-      name: defaultProvider.name,
-      staticModels: defaultProvider.staticModels,
-      getApiKeyLink: defaultProvider.getApiKeyLink,
-      labelForGetApiKey: defaultProvider.labelForGetApiKey,
-      icon: defaultProvider.icon,
-    };
-  }
-
-  return { providers: cachedProviders, defaultProvider: cachedDefaultProvider };
+  return {
+    name: provider.name,
+    staticModels: provider.staticModels,
+    getApiKeyLink: provider.getApiKeyLink,
+    labelForGetApiKey: provider.labelForGetApiKey,
+    icon: provider.icon,
+  };
 }
 
 export async function loader({
-  request,
   params,
   context,
 }: {
@@ -45,37 +32,18 @@ export async function loader({
   };
 }): Promise<Response> {
   const llmManager = LLMManager.getInstance(context.cloudflare?.env);
+  const aiConfig = resolveServerAiProviderConfig(context.cloudflare?.env);
+  const targets = resolveServerAiExecutionTargets(context.cloudflare?.env);
 
-  // Get client side maintained API keys and provider settings from cookies
-  const cookieHeader = request.headers.get('Cookie');
-  const apiKeys = getApiKeysFromCookie(cookieHeader);
-  const providerSettings = getProviderSettingsFromCookie(cookieHeader);
-  const enabledProviderNames = new URL(request.url).searchParams.get('providers')?.split(',').filter(Boolean);
+  const defaultProvider = toProviderInfo(llmManager, aiConfig.primary.provider);
+  const allowedProviderNames = Array.from(new Set(targets.map((target) => target.provider)));
+  const providers = allowedProviderNames.map((name) => toProviderInfo(llmManager, name));
 
-  const { providers, defaultProvider } = getProviderInfo(llmManager);
+  const filteredTargets = params.provider
+    ? targets.filter((target) => target.provider.toLowerCase() === params.provider?.toLowerCase())
+    : targets;
 
-  let modelList: ModelInfo[] = [];
-
-  if (params.provider) {
-    // Only update models for the specific provider
-    const provider = llmManager.getProvider(params.provider);
-
-    if (provider) {
-      modelList = await llmManager.getModelListFromProvider(provider, {
-        apiKeys,
-        providerSettings,
-        serverEnv: context.cloudflare?.env,
-      });
-    }
-  } else {
-    // Update all models
-    modelList = await llmManager.updateModelList({
-      apiKeys,
-      providerSettings,
-      serverEnv: context.cloudflare?.env,
-      enabledProviderNames,
-    });
-  }
+  const modelList: ModelInfo[] = filteredTargets.map((target) => buildServerManagedModelInfo(target));
 
   return Response.json({
     modelList,

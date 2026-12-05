@@ -12,6 +12,17 @@ import type { ElementInfo } from '~/components/workbench/Inspector';
 import { API_KEYS_UPDATED_EVENT, type ApiKeysUpdatedDetail } from '~/lib/api/apiKeys';
 import { removeSecureCookie, setSecureCookie } from '~/lib/api/secure-cookies';
 import { VISUAL_EDITS_PROMPT_PREFIX } from '~/lib/codeslay/visual-edits';
+import { authUserAtom, openAuthModal } from '~/lib/codeslay/auth-billing/auth-store';
+import {
+  chargeTurnCreditsAndSnapshot,
+  clearInsufficientCredits,
+  setInsufficientCredits,
+} from '~/lib/codeslay/auth-billing/credits-client';
+import {
+  hasPaidCreditAccess,
+  resolvePromptCreditCost,
+  type PromptExecutionKind,
+} from '~/lib/codeslay/auth-billing/creditsPolicy';
 import { isServerAgentTool } from '~/lib/common/agentLoop';
 import { getChatRequestFiles } from '~/lib/common/chatRequestFiles';
 import { STARTER_BUILD_FLAG } from '~/lib/common/starterBuild';
@@ -300,10 +311,19 @@ export const ChatImpl = memo(
     const requestSettingsRef = useRef(requestSettings);
     requestSettingsRef.current = requestSettings;
 
+    const lastPromptMetaRef = useRef<{ kind: PromptExecutionKind; label: string; promptText: string }>({
+      kind: 'ai_generation',
+      label: 'AI Generation',
+      promptText: '',
+    });
+
     const [transport] = useState(
       () =>
         new DefaultChatTransport({
           api: '/api/chat',
+          headers: () => ({
+            'x-codeslay-edit-type': lastPromptMetaRef.current.kind,
+          }),
 
           // Read the latest project files on send without subscribing the chat UI to file updates.
           body: () => {
@@ -407,6 +427,21 @@ export const ChatImpl = memo(
           provider: provider.name,
           messageLength: getMessageText(message).length,
         });
+
+        const promptMeta = lastPromptMetaRef.current;
+
+        if (authUserAtom.get()) {
+          void workbenchStore.waitForExecutionQueue().then(() =>
+            chargeTurnCreditsAndSnapshot({
+              localKey: chatId.get() || 'default',
+              title: description,
+              label: promptMeta.label,
+              files: workbenchStore.files.get(),
+              kind: promptMeta.kind,
+              promptText: promptMeta.promptText,
+            }),
+          );
+        }
 
         logger.debug('Finished streaming');
       },
@@ -886,6 +921,24 @@ export const ChatImpl = memo(
           }
         }
 
+        if (errorInfo.statusCode === 401 && (errorInfo as { code?: string }).code === 'auth_required') {
+          openAuthModal('login');
+          toast.info(errorInfo.message || 'Please sign in to run AI code generation.');
+          setProgressAnnotations([]);
+          return;
+        }
+
+        if (errorInfo.statusCode === 402 || (errorInfo as { code?: string }).code === 'insufficient_credits') {
+          const user = authUserAtom.get();
+          setInsufficientCredits({
+            creditsBalance: (errorInfo as { creditsBalance?: number }).creditsBalance ?? user?.creditsBalance ?? 0,
+            requiredCredits: (errorInfo as { requiredCredits?: number }).requiredCredits ?? 5,
+            message: errorInfo.message,
+          });
+          setProgressAnnotations([]);
+          return;
+        }
+
         let errorType: LlmErrorAlertType['errorType'] = 'unknown';
         let title = 'Request Failed';
 
@@ -1027,6 +1080,37 @@ export const ChatImpl = memo(
         abort();
         return;
       }
+
+      const creditDecision = resolvePromptCreditCost({ promptText: messageContent });
+      const activeUser = authUserAtom.get();
+
+      if (creditDecision.credits > 0 && !activeUser) {
+        openAuthModal('login');
+        toast.info('Please sign in and upgrade to Pro or Agency to run AI generation.');
+        return;
+      }
+
+      if (creditDecision.credits > 0 && activeUser && !hasPaidCreditAccess(activeUser, creditDecision.credits)) {
+        setInsufficientCredits({
+          creditsBalance: activeUser.creditsBalance,
+          requiredCredits: creditDecision.credits,
+          message:
+            activeUser.plan === 'none'
+              ? 'Upgrade to a Pro or Agency plan with credits to run AI code generation.'
+              : `This action requires ${creditDecision.credits} credits, and you have ${activeUser.creditsBalance}.`,
+        });
+        return;
+      }
+
+      clearInsufficientCredits();
+      lastPromptMetaRef.current = {
+        kind: creditDecision.kind,
+        label:
+          creditDecision.kind === 'visual_llm_batch'
+            ? 'Visual Edit LLM Batch'
+            : messageContent.trim().replace(/\s+/g, ' ').slice(0, 60) || 'AI Generation',
+        promptText: messageContent,
+      };
 
       let finalMessageContent = messageContent;
 

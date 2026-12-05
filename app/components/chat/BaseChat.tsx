@@ -29,6 +29,7 @@ const LazyWorkbench = lazy(() =>
 
 const LazyMessages = lazy(() => import('./Messages.client').then((module) => ({ default: module.Messages })));
 import { StickToBottom, useStickToBottomContext, useWhisperRecorder } from '~/lib/hooks';
+import { OutOfCreditsBanner } from '~/components/codeslay/auth/OutOfCreditsBanner';
 import type { ModelInfo } from '~/lib/modules/llm/types';
 import { expoUrlAtom } from '~/lib/stores/qrCodeStore';
 import { workbenchStore } from '~/lib/stores/workbench';
@@ -348,6 +349,10 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
       <div
         ref={ref}
         className={classNames(styles.BaseChat, 'relative flex h-full w-full overflow-hidden')}
+        style={{
+          backgroundColor: 'var(--cs-bg-canvas, #FAF6F1)',
+          color: 'var(--cs-text-primary, #141615)',
+        }}
         data-chat-visible={showChat}
       >
         <ClientOnly>{() => <Menu />}</ClientOnly>
@@ -358,10 +363,16 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
           <div className={classNames(styles.Chat, 'flex flex-col flex-grow lg:min-w-[var(--chat-min-width)] h-full')}>
             {!chatStarted && (
               <div id="intro" className="mt-[16vh] max-w-2xl mx-auto text-center px-4 lg:px-0">
-                <h1 className="text-3xl lg:text-6xl font-bold text-bolt-elements-textPrimary mb-4 animate-fade-in">
+                <h1
+                  className="text-3xl lg:text-6xl font-bold mb-4 animate-fade-in"
+                  style={{ color: 'var(--cs-text-primary, #141615)' }}
+                >
                   Build with CodeSlay
                 </h1>
-                <p className="text-md lg:text-xl mb-8 text-bolt-elements-textSecondary animate-fade-in animation-delay-200">
+                <p
+                  className="text-md lg:text-xl mb-8 animate-fade-in animation-delay-200"
+                  style={{ color: 'var(--cs-text-muted, #5C5E5C)' }}
+                >
                   Bring ideas to life in seconds or get help on existing projects.
                 </p>
               </div>
@@ -422,6 +433,7 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
                     />
                   )}
                   {llmErrorAlert && <LlmErrorAlert alert={llmErrorAlert} clearAlert={() => clearLlmErrorAlert?.()} />}
+                  <OutOfCreditsBanner />
                 </div>
                 {chatMode === 'build' && <ToolApprovalTray messages={messages} addToolOutput={addToolOutput} />}
                 {incomingProgressAnnotations && <ProgressCompilation data={incomingProgressAnnotations} />}
@@ -481,10 +493,7 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
                   <ImportFolderButton
                     importChat={importChat}
                     className={classNames(
-                      'gap-2 bg-bolt-elements-background-depth-1',
-                      'text-bolt-elements-textPrimary',
-                      'hover:bg-bolt-elements-background-depth-2',
-                      'border border-[rgba(0,0,0,0.08)] dark:border-[rgba(255,255,255,0.08)]',
+                      'cs-green-pill gap-2',
                       'h-10 px-4 py-2 min-w-[120px] justify-center',
                       'transition-all duration-200 ease-in-out rounded-lg',
                     )}
@@ -492,10 +501,7 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
                   <ImportZipButton
                     importChat={importChat}
                     className={classNames(
-                      'gap-2 bg-bolt-elements-background-depth-1',
-                      'text-bolt-elements-textPrimary',
-                      'hover:bg-bolt-elements-background-depth-2',
-                      'border border-[rgba(0,0,0,0.08)] dark:border-[rgba(255,255,255,0.08)]',
+                      'cs-green-pill gap-2',
                       'h-10 px-4 py-2 min-w-[120px] justify-center',
                       'transition-all duration-200 ease-in-out rounded-lg',
                     )}
@@ -542,9 +548,12 @@ function ScrollToBottom() {
   return (
     !isAtBottom && (
       <>
-        <div className="sticky bottom-0 left-0 right-0 bg-gradient-to-t from-bolt-elements-background-depth-1 to-transparent h-20 z-10" />
+        <div
+          className="sticky bottom-0 left-0 right-0 h-20 z-10"
+          style={{ background: 'linear-gradient(to top, var(--cs-bg-canvas, #FAF6F1), transparent)' }}
+        />
         <button
-          className="sticky z-50 bottom-0 left-0 right-0 text-4xl rounded-lg px-1.5 py-0.5 flex items-center justify-center mx-auto gap-2 bg-bolt-elements-background-depth-2 border border-bolt-elements-borderColor text-bolt-elements-textPrimary text-sm"
+          className="cs-green-pill sticky z-50 bottom-0 left-0 right-0 rounded-lg px-2.5 py-1 flex items-center justify-center mx-auto gap-2 text-sm"
           onClick={() => scrollToBottom()}
         >
           Go to last message

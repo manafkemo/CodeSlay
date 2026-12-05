@@ -4,6 +4,7 @@ import * as dotenv from 'dotenv';
 import UnoCSS from 'unocss/vite';
 import { defineConfig, type ViteDevServer } from 'vite';
 import { optimizeCssModules } from 'vite-plugin-optimize-css-modules';
+import { codeslayAuthBridgePlugin } from './app/lib/codeslay/auth-billing/vite-bridge.ts';
 import { browserPolyfills } from './scripts/vite/browser-polyfills.ts';
 
 const ReactCompilerConfig = {
@@ -212,6 +213,7 @@ export default defineConfig((config) => {
        * package is CommonJS and exposes no named `Buffer` export.
        */
       browserPolyfills(),
+      config.mode !== 'test' && codeslayAuthBridgePlugin(),
       config.mode !== 'test' && cloudflare({ viteEnvironment: { name: 'ssr' } }),
       config.mode !== 'test' && reactRouter(),
       UnoCSS(),

@@ -70,8 +70,8 @@ function CurrentDateTime() {
   }, []);
 
   return (
-    <div className="flex items-center gap-2 px-4 py-2 text-sm text-gray-600 dark:text-gray-400 border-b border-gray-100 dark:border-gray-800/50">
-      <div className="h-4 w-4 i-ph:clock opacity-80" />
+    <div className="flex items-center gap-2 px-4 py-2 text-xs cs-text-muted border-b cs-border-divider">
+      <div className="h-4 w-4 i-ph:clock" style={{ color: 'var(--cs-brand-green, #235451)' }} />
       <div className="flex gap-2">
         <span>{dateTime.toLocaleDateString()}</span>
         <span>{dateTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
@@ -305,29 +305,44 @@ export const Menu = () => {
   }, [open, selectionMode]);
 
   useEffect(() => {
-    const enterThreshold = 20;
-    const exitThreshold = 20;
+    if (!open) {
+      return;
+    }
 
-    function onMouseMove(event: MouseEvent) {
-      if (isSettingsOpen) {
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+
+      if (!target) {
         return;
       }
 
-      if (event.pageX < enterThreshold) {
-        setOpen(true);
+      if (menuRef.current?.contains(target) || target.closest('[data-sidebar-toggle="true"]')) {
+        return;
       }
 
-      if (menuRef.current && event.clientX > menuRef.current.getBoundingClientRect().right + exitThreshold) {
+      if (!isSettingsOpen && dialogContent === null) {
         setOpen(false);
       }
-    }
+    };
 
-    window.addEventListener('mousemove', onMouseMove);
+    document.addEventListener('mousedown', handlePointerDown);
 
     return () => {
-      window.removeEventListener('mousemove', onMouseMove);
+      document.removeEventListener('mousedown', handlePointerDown);
     };
-  }, [isSettingsOpen]);
+  }, [open, isSettingsOpen, dialogContent]);
+
+  useEffect(() => {
+    const handleToggleSidebar = () => {
+      setOpen((prev) => !prev);
+    };
+
+    document.addEventListener('toggle-sidebar', handleToggleSidebar);
+
+    return () => {
+      document.removeEventListener('toggle-sidebar', handleToggleSidebar);
+    };
+  }, []);
 
   useEffect(() => {
     const handleOpenGitHubSettings = () => {
@@ -372,20 +387,19 @@ export const Menu = () => {
         variants={menuVariants}
         style={{ width: '340px' }}
         className={classNames(
-          'flex selection-accent flex-col side-menu fixed top-0 h-full rounded-r-2xl',
-          'bg-bolt-elements-background-depth-1 border-r border-bolt-elements-borderColor',
-          'shadow-sm text-sm',
+          'cs-sidebar-shell flex selection-accent flex-col side-menu fixed top-0 h-full rounded-r-2xl',
+          'shadow-lg text-sm',
           isSettingsOpen ? 'z-40' : 'z-sidebar',
         )}
       >
-        <div className="h-12 flex items-center justify-between px-4 border-b border-bolt-elements-borderColor bg-bolt-elements-background-depth-2 rounded-tr-2xl">
-          <div className="text-bolt-elements-textPrimary font-medium"></div>
-          <div className="flex items-center gap-3">
+        <div className="h-[var(--header-height)] flex items-center justify-between px-4 cs-sidebar-header rounded-tr-2xl">
+          <div className="font-medium" style={{ color: 'var(--cs-text-primary, #141615)' }}></div>
+          <div className="flex items-center gap-2.5">
             <HelpButton onClick={() => setIsDocumentationOpen(true)} />
-            <span className="font-medium text-sm text-bolt-elements-textPrimary truncate">
+            <span className="font-medium text-xs truncate" style={{ color: 'var(--cs-text-primary, #141615)' }}>
               {profile?.username || 'Guest User'}
             </span>
-            <div className="flex items-center justify-center w-[32px] h-[32px] overflow-hidden bg-bolt-elements-background-depth-3 text-bolt-elements-textSecondary rounded-full shrink-0">
+            <div className="flex items-center justify-center w-[30px] h-[30px] overflow-hidden rounded-full shrink-0 border cs-border-divider bg-[#FFFFFF]">
               <img
                 src={profile?.avatar || DEFAULT_AVATAR}
                 alt={profile?.username || 'User'}
@@ -402,30 +416,33 @@ export const Menu = () => {
             <div className="flex gap-2">
               <a
                 href="/"
-                className="flex-1 flex gap-2 items-center bg-purple-50 dark:bg-purple-500/10 text-purple-700 dark:text-purple-300 hover:bg-purple-100 dark:hover:bg-purple-500/20 rounded-lg px-4 py-2 transition-colors"
+                className="cs-cta-button flex-1 flex gap-2 items-center rounded-lg px-4 py-2 font-medium"
               >
-                <span className="inline-block i-ph:plus-circle h-4 w-4" />
+                <span className="inline-block i-ph:plus-circle h-4 w-4 shrink-0" />
                 <span className="text-sm font-medium">Start new chat</span>
               </a>
               <button
                 onClick={toggleSelectionMode}
                 className={classNames(
-                  'flex gap-1 items-center rounded-lg px-3 py-2 transition-colors',
-                  selectionMode
-                    ? 'bg-purple-600 dark:bg-purple-500 text-white border border-purple-700 dark:border-purple-600'
-                    : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-700',
+                  'flex gap-1 items-center rounded-lg px-3 py-2 border transition-colors',
+                  selectionMode ? 'cs-visual-edit-active' : 'cs-green-pill',
                 )}
                 aria-label={selectionMode ? 'Exit selection mode' : 'Enter selection mode'}
               >
-                <span className={selectionMode ? 'i-ph:x h-4 w-4' : 'i-ph:check-square h-4 w-4'} />
+                <span
+                  className={classNames(
+                    'inline-block h-4 w-4',
+                    selectionMode ? 'i-ph:x' : 'i-ph:check-square',
+                  )}
+                />
               </button>
             </div>
             <div className="relative w-full">
-              <div className="absolute left-3 top-1/2 -translate-y-1/2">
-                <span className="i-ph:magnifying-glass h-4 w-4 text-gray-400 dark:text-gray-500" />
+              <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">
+                <span className="inline-block i-ph:magnifying-glass h-4 w-4 cs-text-muted" />
               </div>
               <input
-                className="w-full bg-bolt-elements-background-depth-2 relative pl-9 pr-3 py-2 rounded-lg focus:outline-none focus:ring-1 focus:ring-bolt-elements-borderColorActive/50 text-sm text-bolt-elements-textPrimary placeholder-bolt-elements-textTertiary border border-bolt-elements-borderColor"
+                className="cs-input-warm w-full relative pl-9 pr-3 py-2 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#235451] text-sm placeholder-[#5C5E5C]"
                 type="search"
                 placeholder="Search chats..."
                 onChange={handleSearchChange}
@@ -434,7 +451,7 @@ export const Menu = () => {
             </div>
           </div>
           <div className="flex items-center justify-between text-sm px-4 py-2">
-            <div className="font-medium text-gray-600 dark:text-gray-400">Your Chats</div>
+            <div className="font-medium text-xs uppercase tracking-wide cs-text-muted">Your Chats</div>
             {selectionMode && (
               <div className="flex items-center gap-2">
                 <Button variant="ghost" size="sm" onClick={selectAll}>
@@ -453,14 +470,14 @@ export const Menu = () => {
           </div>
           <div className="flex-1 overflow-auto modern-scrollbar px-3 pb-3">
             {filteredList.length === 0 && (
-              <div className="px-4 text-gray-500 dark:text-gray-400 text-sm">
+              <div className="px-4 cs-text-muted text-sm">
                 {list.length === 0 ? 'No previous conversations' : 'No matches found'}
               </div>
             )}
             <DialogRoot open={dialogContent !== null}>
               {binDates(filteredList).map(({ category, items }) => (
                 <div key={category} className="mt-2 first:mt-0 space-y-1">
-                  <div className="text-xs font-medium text-bolt-elements-textTertiary sticky top-0 z-1 bg-bolt-elements-background-depth-1 px-4 py-1">
+                  <div className="text-xs font-medium cs-text-muted sticky top-0 z-1 bg-[#FFFFFF] px-4 py-1">
                     {category}
                   </div>
                   <div className="space-y-0.5 pr-1">
@@ -485,24 +502,22 @@ export const Menu = () => {
                   </div>
                 </div>
               ))}
-              <Dialog onBackdrop={closeDialog} onClose={closeDialog}>
+              <Dialog onBackdrop={closeDialog} onClose={closeDialog} className="cs-modal-surface rounded-xl border shadow-2xl">
                 {dialogContent?.type === 'delete' && (
                   <>
-                    <div className="p-6 bg-bolt-elements-background-depth-1">
-                      <DialogTitle className="text-bolt-elements-textPrimary">Delete Chat?</DialogTitle>
+                    <div className="p-6 bg-[#FFFFFF] text-[#141615]">
+                      <DialogTitle>Delete Chat?</DialogTitle>
                       <DialogDescription asChild>
-                        <div className="mt-2 text-sm text-bolt-elements-textSecondary">
+                        <div className="mt-2 text-sm cs-text-muted">
                           <p>
                             You are about to delete{' '}
-                            <span className="font-medium text-bolt-elements-textPrimary">
-                              {dialogContent.item.description}
-                            </span>
+                            <span className="font-medium text-[#141615]">{dialogContent.item.description}</span>
                           </p>
                           <p className="mt-2">Are you sure you want to delete this chat?</p>
                         </div>
                       </DialogDescription>
                     </div>
-                    <div className="flex justify-end gap-3 px-6 py-4 bg-bolt-elements-background-depth-2 border-t border-bolt-elements-borderColor">
+                    <div className="flex justify-end gap-3 px-6 py-4 bg-[#FAF6F1] border-t cs-border-divider">
                       <DialogButton type="secondary" onClick={closeDialog}>
                         Cancel
                       </DialogButton>
@@ -521,19 +536,19 @@ export const Menu = () => {
                 )}
                 {dialogContent?.type === 'bulkDelete' && (
                   <>
-                    <div className="p-6 bg-bolt-elements-background-depth-1">
-                      <DialogTitle className="text-bolt-elements-textPrimary">Delete Selected Chats?</DialogTitle>
+                    <div className="p-6 bg-[#FFFFFF] text-[#141615]">
+                      <DialogTitle>Delete Selected Chats?</DialogTitle>
                       <DialogDescription asChild>
-                        <div className="mt-2 text-sm text-bolt-elements-textSecondary">
+                        <div className="mt-2 text-sm cs-text-muted">
                           <p>
                             You are about to delete {dialogContent.items.length}{' '}
                             {dialogContent.items.length === 1 ? 'chat' : 'chats'}:
                           </p>
-                          <div className="mt-2 max-h-32 overflow-auto border border-bolt-elements-borderColor rounded-md bg-bolt-elements-background-depth-2 p-2">
+                          <div className="mt-2 max-h-32 overflow-auto rounded-md cs-card-warm p-2">
                             <ul className="list-disc pl-5 space-y-1">
                               {dialogContent.items.map((item) => (
                                 <li key={item.id} className="text-sm">
-                                  <span className="font-medium text-bolt-elements-textPrimary">{item.description}</span>
+                                  <span className="font-medium text-[#141615]">{item.description}</span>
                                 </li>
                               ))}
                             </ul>
@@ -542,7 +557,7 @@ export const Menu = () => {
                         </div>
                       </DialogDescription>
                     </div>
-                    <div className="flex justify-end gap-3 px-6 py-4 bg-bolt-elements-background-depth-2 border-t border-bolt-elements-borderColor">
+                    <div className="flex justify-end gap-3 px-6 py-4 bg-[#FAF6F1] border-t cs-border-divider">
                       <DialogButton type="secondary" onClick={closeDialog}>
                         Cancel
                       </DialogButton>
@@ -567,32 +582,14 @@ export const Menu = () => {
               </Dialog>
             </DialogRoot>
           </div>
-          <div className="flex items-center justify-between border-t border-gray-200 dark:border-gray-800 px-4 py-3">
+          <div className="flex items-center justify-between cs-sidebar-footer px-4 py-2.5 rounded-br-2xl">
             <div className="flex items-center gap-3">
               <SettingsButton onClick={handleSettingsClick} />
             </div>
-            <ThemeSwitch />
+            <ThemeSwitch className="text-[#5C5E5C] hover:text-[#235451] hover:bg-[#F2ECE4]" />
           </div>
         </div>
       </motion.div>
-
-      {/* Persistent sidebar trigger — always visible when sidebar is closed */}
-      {!open && !isSettingsOpen && (
-        <button
-          onClick={() => setOpen(true)}
-          className={classNames(
-            'fixed left-0 top-[72px] z-sidebar',
-            'bg-bolt-elements-background-depth-1',
-            'border border-l-0 border-bolt-elements-borderColor',
-            'rounded-r-lg p-1.5 shadow-sm',
-            'hover:bg-bolt-elements-background-depth-2',
-            'transition-colors',
-          )}
-          aria-label="Open sidebar"
-        >
-          <div className="i-ph:caret-right text-gray-500 dark:text-gray-400" />
-        </button>
-      )}
 
       {isSettingsOpen && (
         <Suspense fallback={null}>

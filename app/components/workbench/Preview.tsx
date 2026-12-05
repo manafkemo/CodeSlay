@@ -1115,7 +1115,7 @@ export const Preview = memo(({ selectedElement, setSelectedElement, onSendVisual
       {isPortDropdownOpen && (
         <div className="z-iframe-overlay w-full h-full absolute" onClick={() => setIsPortDropdownOpen(false)} />
       )}
-      <div className="bg-bolt-elements-background-depth-2 p-2 flex items-center gap-2">
+      <div className="cs-workbench-toolbar p-2 flex items-center gap-2">
         <div className="flex items-center gap-2">
           <IconButton icon="i-ph:arrow-clockwise" onClick={reloadPreview} />
           <IconButton
@@ -1130,7 +1130,14 @@ export const Preview = memo(({ selectedElement, setSelectedElement, onSendVisual
           />
         </div>
 
-        <div className="flex-grow flex items-center gap-1 bg-bolt-elements-preview-addressBar-background border border-bolt-elements-borderColor text-bolt-elements-preview-addressBar-text rounded-full px-1 py-1 text-sm hover:bg-bolt-elements-preview-addressBar-backgroundHover hover:focus-within:bg-bolt-elements-preview-addressBar-backgroundActive focus-within:bg-bolt-elements-preview-addressBar-backgroundActive focus-within-border-bolt-elements-borderColorActive focus-within:text-bolt-elements-preview-addressBar-textActive">
+        <div
+          className="flex-grow flex items-center gap-1 border rounded-full px-1 py-1 text-sm"
+          style={{
+            backgroundColor: 'var(--cs-bg-surface, #FFFFFF)',
+            borderColor: 'var(--cs-border-subtle, #E5DFD7)',
+            color: 'var(--cs-text-primary, #141615)',
+          }}
+        >
           <PortDropdown
             activePreviewIndex={activePreviewIndex}
             setActivePreviewIndex={setActivePreviewIndex}
@@ -1201,9 +1208,7 @@ export const Preview = memo(({ selectedElement, setSelectedElement, onSendVisual
             title={isInspectorMode ? 'Disable Visual Edit' : 'Enable Visual Edit'}
             className={classNames(
               'flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap',
-              isInspectorMode
-                ? 'border-bolt-elements-borderColorActive bg-bolt-elements-item-backgroundAccent text-bolt-elements-item-contentAccent'
-                : 'border-bolt-elements-borderColor bg-bolt-elements-background-depth-1 text-bolt-elements-textSecondary hover:bg-bolt-elements-background-depth-3 hover:text-bolt-elements-textPrimary',
+              isInspectorMode ? 'cs-visual-edit-active' : 'cs-green-pill',
             )}
           >
             <span className="i-ph:cursor-click text-sm" />
@@ -1464,7 +1469,8 @@ export const Preview = memo(({ selectedElement, setSelectedElement, onSendVisual
                 <iframe
                   ref={iframeRef}
                   title="preview"
-                  className="border-none w-full h-full bg-bolt-elements-background-depth-1"
+                  className="border-none w-full h-full bg-white"
+                  style={{ backgroundColor: 'var(--cs-bg-surface, #FFFFFF)' }}
                   src={iframeUrl}
                   sandbox="allow-scripts allow-forms allow-popups allow-modals allow-storage-access-by-user-activation allow-same-origin"
                   allow="geolocation; ch-ua-full-version-list; cross-origin-isolated; screen-wake-lock; publickey-credentials-get; shared-storage-select-url; ch-ua-arch; bluetooth; compute-pressure; ch-prefers-reduced-transparency; deferred-fetch; usb; ch-save-data; publickey-credentials-create; shared-storage; deferred-fetch-minimal; run-ad-auction; ch-ua-form-factors; ch-downlink; otp-credentials; payment; ch-ua; ch-ua-model; ch-ect; autoplay; camera; private-state-token-issuance; accelerometer; ch-ua-platform-version; idle-detection; private-aggregation; interest-cohort; ch-viewport-height; local-fonts; ch-ua-platform; midi; ch-ua-full-version; xr-spatial-tracking; clipboard-read; gamepad; display-capture; keyboard-map; join-ad-interest-group; ch-width; ch-prefers-reduced-motion; browsing-topics; encrypted-media; gyroscope; serial; ch-rtt; ch-ua-mobile; window-management; unload; ch-dpr; ch-prefers-color-scheme; ch-ua-wow64; attribution-reporting; fullscreen; identity-credentials-get; private-state-token-redemption; hid; ch-ua-bitness; storage-access; sync-xhr; ch-device-memory; ch-viewport-width; picture-in-picture; magnetometer; clipboard-write; microphone"
@@ -1479,7 +1485,13 @@ export const Preview = memo(({ selectedElement, setSelectedElement, onSendVisual
               )}
             </>
           ) : (
-            <div className="flex w-full h-full justify-center items-center bg-bolt-elements-background-depth-1 text-bolt-elements-textPrimary">
+            <div
+              className="flex w-full h-full justify-center items-center text-sm"
+              style={{
+                backgroundColor: 'var(--cs-bg-surface, #FFFFFF)',
+                color: 'var(--cs-text-muted, #5C5E5C)',
+              }}
+            >
               No preview available
             </div>
           )}
@@ -1515,20 +1527,29 @@ export const Preview = memo(({ selectedElement, setSelectedElement, onSendVisual
 
       {pendingVisualEdits.length > 0 && (
         <div
-          className="flex flex-wrap items-center justify-between gap-2 border-t border-bolt-elements-borderColor bg-bolt-elements-background-depth-2 px-3 py-2"
+          className="flex flex-wrap items-center justify-between gap-2 border-t px-3 py-2"
+          style={{
+            backgroundColor: 'var(--cs-bg-canvas, #FAF6F1)',
+            borderTopColor: 'var(--cs-border-subtle, #E5DFD7)',
+          }}
           data-testid="pending-visual-edits-bar"
         >
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-medium text-bolt-elements-textSecondary whitespace-nowrap">
+            <span className="text-[11px] font-medium whitespace-nowrap" style={{ color: 'var(--cs-text-muted, #5C5E5C)' }}>
               Queued ({pendingVisualEdits.length}/{MAX_PENDING_VISUAL_EDITS})
             </span>
             {pendingVisualEdits.map((edit) => (
               <span
                 key={edit.id}
                 title={edit.oid ? `${edit.oid} — ${edit.label}` : edit.label}
-                className="inline-flex max-w-[200px] items-center gap-1 rounded-full border border-bolt-elements-borderColor bg-bolt-elements-background-depth-1 px-2 py-0.5 text-[11px] text-bolt-elements-textPrimary"
+                className="inline-flex max-w-[200px] items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]"
+                style={{
+                  backgroundColor: 'var(--cs-bg-surface, #FFFFFF)',
+                  borderColor: 'var(--cs-border-subtle, #E5DFD7)',
+                  color: 'var(--cs-text-primary, #141615)',
+                }}
               >
-                <span className="font-mono text-[10px] text-bolt-elements-item-contentAccent">
+                <span className="font-mono text-[10px]" style={{ color: 'var(--cs-brand-green, #235451)' }}>
                   &lt;{edit.tagName.toLowerCase()}&gt;
                 </span>
                 <span className="truncate">{edit.label}</span>
@@ -1536,7 +1557,8 @@ export const Preview = memo(({ selectedElement, setSelectedElement, onSendVisual
                   type="button"
                   onClick={() => handleRemoveQueuedEdit(edit.id)}
                   aria-label={`Remove edit ${edit.label}`}
-                  className="ml-0.5 rounded-full bg-transparent px-1 text-bolt-elements-textTertiary hover:bg-bolt-elements-background-depth-3 hover:text-bolt-elements-textPrimary"
+                  className="ml-0.5 rounded-full bg-transparent px-1 hover:opacity-75"
+                  style={{ color: 'var(--cs-text-muted, #5C5E5C)' }}
                 >
                   ×
                 </button>
@@ -1547,7 +1569,7 @@ export const Preview = memo(({ selectedElement, setSelectedElement, onSendVisual
             <button
               type="button"
               onClick={handleClearQueue}
-              className="rounded-md border border-bolt-elements-borderColor bg-bolt-elements-background-depth-1 px-2 py-1 text-xs font-medium text-bolt-elements-textSecondary hover:bg-bolt-elements-background-depth-3 hover:text-bolt-elements-textPrimary"
+              className="cs-green-pill rounded-md px-2 py-1 text-xs font-medium"
             >
               Clear
             </button>
@@ -1555,7 +1577,7 @@ export const Preview = memo(({ selectedElement, setSelectedElement, onSendVisual
               type="button"
               onClick={handleApplyEdits}
               disabled={isApplyingEdits}
-              className="rounded-md bg-bolt-elements-button-primary-background px-2.5 py-1 text-xs font-semibold text-bolt-elements-button-primary-text transition-colors hover:bg-bolt-elements-button-primary-backgroundHover disabled:cursor-not-allowed disabled:opacity-50"
+              className="cs-cta-button rounded-md px-2.5 py-1 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isApplyingEdits ? 'Applying...' : 'Apply Edits'}
             </button>

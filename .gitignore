@@ -52,8 +52,17 @@ docs/instructions/Roadmap.md
 .cursorrules
 *.md
 !README.md
+!CODESLAY_MAP.md
+!.agent/rules/codeslay-low-token.md
 !docs/mcp-tool-migration.md
 .qodo
+
+# Local SQLite database runtime files
+/data/
+data/*.db*
+
+# Generated compressed code index
+/.codeslay-index.xml
 
 test-results/
 

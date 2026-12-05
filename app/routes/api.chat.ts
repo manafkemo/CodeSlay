@@ -20,8 +20,12 @@ import { repairBuildToolCall } from '~/lib/.server/llm/project-tool-input';
 import { getWebResearchInstructions } from '~/lib/.server/llm/prompt-web-tools';
 import { getFilePaths, selectContext } from '~/lib/.server/llm/select-context';
 import { streamText, type StreamingOptions } from '~/lib/.server/llm/stream-text';
-import { extractPropertiesFromMessage } from '~/lib/.server/llm/utils';
-import { getApiKeysFromCookie, getProviderSettingsFromCookie } from '~/lib/api/cookies';
+import {
+  executeWithAiFallback,
+  readServerAiEnv,
+  resolveServerAiProviderConfig,
+} from '~/lib/codeslay/ai-provider-config.server';
+import { enforceChatCreditsIfAuthenticated } from '~/lib/codeslay/auth-billing/snapshot-handlers';
 import { getAgentLoopProgress } from '~/lib/common/agentLoop';
 import { CONTINUE_PROMPT } from '~/lib/common/prompts/prompts';
 import { getStarterBuildProgress } from '~/lib/common/starterBuild';
@@ -77,9 +81,23 @@ async function chatAction({ context, request }: ActionFunctionArgs) {
   const files = asFileMap(body.files);
   const designScheme = asDesignScheme(body.designScheme);
 
-  const cookieHeader = request.headers.get('Cookie');
-  const apiKeys = getApiKeysFromCookie(cookieHeader);
-  const providerSettings: Record<string, IProviderSetting> = getProviderSettingsFromCookie(cookieHeader);
+  const serverEnv = readServerAiEnv(context.cloudflare?.env);
+  const aiConfig = resolveServerAiProviderConfig(serverEnv);
+  const apiKeys: Record<string, string> = {};
+  const providerSettings: Record<string, IProviderSetting> = {};
+
+  if (!('WebSocketPair' in globalThis)) {
+    const lastMessage = messages[messages.length - 1];
+    const promptText = lastMessage ? getMessageText(lastMessage) : undefined;
+    const creditBlock = await enforceChatCreditsIfAuthenticated(request, {
+      env: serverEnv,
+      promptText,
+    });
+
+    if (creditBlock) {
+      return creditBlock;
+    }
+  }
 
   /*
    * SwitchableStream is no longer used: its .switches counter was the only
@@ -156,22 +174,32 @@ async function chatAction({ context, request }: ActionFunctionArgs) {
           // Create a summary of the chat
           console.log(`Messages count: ${processedMessages.length}`);
 
-          summary = await createSummary({
-            messages: [...processedMessages],
-            env: context.cloudflare?.env,
-            apiKeys,
-            providerSettings,
-            promptId,
-            contextOptimization,
-            onFinish(resp) {
-              if (resp.usage) {
-                logger.debug('createSummary token usage', JSON.stringify(resp.usage));
-                cumulativeUsage.completionTokens += (resp.usage as any)?.outputTokens || 0;
-                cumulativeUsage.promptTokens += (resp.usage as any)?.inputTokens || 0;
-                cumulativeUsage.totalTokens += resp.usage.totalTokens || 0;
-              }
+          const summaryText = await executeWithAiFallback(
+            aiConfig,
+            (target) =>
+              createSummary({
+                messages: [...processedMessages],
+                env: context.cloudflare?.env,
+                apiKeys,
+                providerSettings,
+                model: target.model,
+                provider: target.provider,
+                promptId,
+                contextOptimization,
+                onFinish(resp) {
+                  if (resp.usage) {
+                    logger.debug('createSummary token usage', JSON.stringify(resp.usage));
+                    cumulativeUsage.completionTokens += (resp.usage as any)?.outputTokens || 0;
+                    cumulativeUsage.promptTokens += (resp.usage as any)?.inputTokens || 0;
+                    cumulativeUsage.totalTokens += resp.usage.totalTokens || 0;
+                  }
+                },
+              }),
+            (_err, fallbackTarget) => {
+              logger.warn(`Primary AI provider failed during summary; falling back to ${fallbackTarget.provider}`);
             },
-          });
+          );
+          summary = summaryText;
           writer.write({
             type: 'data-progress',
             data: {
@@ -185,7 +213,7 @@ async function chatAction({ context, request }: ActionFunctionArgs) {
 
           writer.write({
             type: 'data-chatSummary',
-            data: { summary, chatId: processedMessages.slice(-1)?.[0]?.id } as ContextAnnotation,
+            data: { summary: summaryText, chatId: processedMessages.slice(-1)?.[0]?.id } as ContextAnnotation,
           });
 
           // Update context buffer
@@ -203,24 +231,33 @@ async function chatAction({ context, request }: ActionFunctionArgs) {
 
           // Select context files
           console.log(`Messages count: ${processedMessages.length}`);
-          filteredFiles = await selectContext({
-            messages: [...processedMessages],
-            env: context.cloudflare?.env,
-            apiKeys,
-            files: files ?? {},
-            providerSettings,
-            promptId,
-            contextOptimization,
-            summary,
-            onFinish(resp) {
-              if (resp.usage) {
-                logger.debug('selectContext token usage', JSON.stringify(resp.usage));
-                cumulativeUsage.completionTokens += (resp.usage as any)?.outputTokens || 0;
-                cumulativeUsage.promptTokens += (resp.usage as any)?.inputTokens || 0;
-                cumulativeUsage.totalTokens += resp.usage.totalTokens || 0;
-              }
+          filteredFiles = await executeWithAiFallback(
+            aiConfig,
+            (target) =>
+              selectContext({
+                messages: [...processedMessages],
+                env: context.cloudflare?.env,
+                apiKeys,
+                files: files ?? {},
+                providerSettings,
+                model: target.model,
+                provider: target.provider,
+                promptId,
+                contextOptimization,
+                summary: summaryText,
+                onFinish(resp) {
+                  if (resp.usage) {
+                    logger.debug('selectContext token usage', JSON.stringify(resp.usage));
+                    cumulativeUsage.completionTokens += (resp.usage as any)?.outputTokens || 0;
+                    cumulativeUsage.promptTokens += (resp.usage as any)?.inputTokens || 0;
+                    cumulativeUsage.totalTokens += resp.usage.totalTokens || 0;
+                  }
+                },
+              }),
+            (_err, fallbackTarget) => {
+              logger.warn(`Primary AI provider failed during context selection; falling back to ${fallbackTarget.provider}`);
             },
-          });
+          );
 
           if (filteredFiles) {
             logger.debug(`files in context : ${JSON.stringify(Object.keys(filteredFiles))}`);
@@ -459,8 +496,7 @@ async function chatAction({ context, request }: ActionFunctionArgs) {
 
             logger.info(`Reached max token limit (${MAX_TOKENS}): Continuing message (${switchesLeft} switches left)`);
 
-            const lastUserMessage = processedMessages.filter((x) => x.role == 'user').slice(-1)[0];
-            const { model, provider } = extractPropertiesFromMessage(lastUserMessage);
+            const { model, provider } = aiConfig.primary;
             processedMessages.push(createMessage({ id: generateId(), role: 'assistant', text: content }) as UIMessage);
             processedMessages.push(
               createMessage({
@@ -470,22 +506,31 @@ async function chatAction({ context, request }: ActionFunctionArgs) {
               }) as UIMessage,
             );
 
-            const result = await streamText({
-              messages: [...processedMessages],
-              env: context.cloudflare?.env,
-              options,
-              apiKeys,
-              files,
-              providerSettings,
-              promptId,
-              contextOptimization,
-              contextFiles: filteredFiles,
-              chatMode,
-              agentMode,
-              designScheme,
-              summary,
-              messageSliceId,
-            });
+            const result = await executeWithAiFallback(
+              aiConfig,
+              (target) =>
+                streamText({
+                  messages: [...processedMessages],
+                  env: context.cloudflare?.env,
+                  options,
+                  apiKeys,
+                  files,
+                  providerSettings,
+                  model: target.model,
+                  provider: target.provider,
+                  promptId,
+                  contextOptimization,
+                  contextFiles: filteredFiles,
+                  chatMode,
+                  agentMode,
+                  designScheme,
+                  summary,
+                  messageSliceId,
+                }),
+              (_err, fallbackTarget) => {
+                logger.warn(`Primary AI provider failed during continuation; falling back to ${fallbackTarget.provider}`);
+              },
+            );
 
             writer.merge(
               toUIMessageStream({
@@ -511,22 +556,31 @@ async function chatAction({ context, request }: ActionFunctionArgs) {
           } satisfies ProgressAnnotation,
         });
 
-        const result = await streamText({
-          messages: [...processedMessages],
-          env: context.cloudflare?.env,
-          options,
-          apiKeys,
-          files,
-          providerSettings,
-          promptId,
-          contextOptimization,
-          contextFiles: filteredFiles,
-          chatMode,
-          agentMode,
-          designScheme,
-          summary,
-          messageSliceId,
-        });
+        const result = await executeWithAiFallback(
+          aiConfig,
+          (target) =>
+            streamText({
+              messages: [...processedMessages],
+              env: context.cloudflare?.env,
+              options,
+              apiKeys,
+              files,
+              providerSettings,
+              model: target.model,
+              provider: target.provider,
+              promptId,
+              contextOptimization,
+              contextFiles: filteredFiles,
+              chatMode,
+              agentMode,
+              designScheme,
+              summary,
+              messageSliceId,
+            }),
+          (_err, fallbackTarget) => {
+            logger.warn(`Primary AI provider failed; falling back to ${fallbackTarget.provider}`);
+          },
+        );
 
         writer.merge(
           toUIMessageStream({

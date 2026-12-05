@@ -9,7 +9,7 @@ import type { JSX } from 'react';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import { toast } from 'react-toastify';
 import { EditorPanel } from './EditorPanel';
-import type { ElementInfo } from './Inspector';
+import type { ElementInfo } from '~/components/workbench/Inspector';
 import { DEFAULT_TERMINAL_SIZE, TerminalTabs } from './terminal/TerminalTabs';
 
 import { ExportChatButton } from '~/components/chat/chatExportAndImport/ExportChatButton';
@@ -19,7 +19,13 @@ import {
 } from '~/components/editor/codemirror/CodeMirrorEditor';
 import { IconButton } from '~/components/ui/IconButton';
 import { Slider, type SliderOptions } from '~/components/ui/Slider';
+import { VersionHistoryDrawer } from '~/components/codeslay/auth/VersionHistoryDrawer';
+import { PublishButton } from '~/components/codeslay/deploy/PublishButton';
+import { PublishModal } from '~/components/codeslay/deploy/PublishModal';
+import { useCloudProjectSync } from '~/lib/codeslay/auth-billing/cloud-sync';
+import { openVersionHistory } from '~/lib/codeslay/auth-billing/credits-client';
 import useViewport from '~/lib/hooks';
+import { chatId, description } from '~/lib/persistence/useChatHistory';
 import { chatStore } from '~/lib/stores/chat';
 import { usePreviewStore } from '~/lib/stores/previews';
 import { streamingState } from '~/lib/stores/streaming';
@@ -331,6 +337,15 @@ export const Workbench = memo(
 
     const isSmallViewport = useViewport(1024);
     const streaming = useStore(streamingState);
+    const activeChatId = useStore(chatId);
+    const activeTitle = useStore(description);
+
+    useCloudProjectSync({
+      localKey: activeChatId,
+      title: activeTitle,
+      files,
+      isStreaming: Boolean(streaming),
+    });
     const [isSyncing, setIsSyncing] = useState(false);
     const [loadedViews, setLoadedViews] = useState<Set<WorkbenchViewType>>(() => new Set(['code']));
     const previousHasPreviewRef = useRef(hasPreview);
@@ -448,8 +463,8 @@ export const Workbench = memo(
             )}
           >
             <div className="absolute inset-0 px-2 lg:px-4">
-              <div className="h-full flex flex-col bg-bolt-elements-background-depth-2 border border-bolt-elements-borderColor shadow-sm rounded-lg overflow-hidden">
-                <div className="flex items-center px-3 py-2 border-b border-bolt-elements-borderColor gap-1.5">
+              <div className="cs-workbench-shell h-full flex flex-col shadow-sm rounded-lg overflow-hidden">
+                <div className="cs-workbench-toolbar flex items-center px-3 py-2 gap-1.5">
                   <button
                     className={`${showChat ? 'i-ph:sidebar-simple-fill' : 'i-ph:sidebar-simple'} text-lg text-bolt-elements-textSecondary mr-1`}
                     disabled={!canHideChat || isSmallViewport}
@@ -513,6 +528,16 @@ export const Workbench = memo(
                   {selectedView === 'diff' && (
                     <FileModifiedDropdown fileHistory={fileHistory} onSelectFile={handleSelectFile} />
                   )}
+                  <button
+                    type="button"
+                    onClick={() => openVersionHistory()}
+                    title="View snapshot history and rollback with automatic credit refund"
+                    className="cs-green-pill ml-1 flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium whitespace-nowrap"
+                  >
+                    <span className="i-ph:clock-counter-clockwise text-sm" />
+                    <span>History / Rollback</span>
+                  </button>
+                  <PublishButton />
                   <IconButton
                     icon="i-ph:x-circle"
                     className="-mr-1"
@@ -581,6 +606,8 @@ export const Workbench = memo(
               </div>
             </div>
           </div>
+          <VersionHistoryDrawer localKey={activeChatId || 'default'} />
+          <PublishModal localKey={activeChatId || 'default'} title={activeTitle} files={files} />
         </motion.div>
       )
     );

@@ -1,0 +1,44 @@
+{
+  "$schema": "https://repomix.com/schemas/latest/schema.json",
+  "output": {
+    "filePath": ".codeslay-index.xml",
+    "style": "xml",
+    "compress": true,
+    "removeComments": false,
+    "removeEmptyLines": true,
+    "showLineNumbers": true,
+    "topFilesLength": 20,
+    "git": {
+      "sortByChanges": false
+    }
+  },
+  "include": [
+    "app/**/*",
+    "scripts/**/*",
+    "workers/**/*",
+    "CODESLAY_MAP.md",
+    "package.json",
+    "vite.config.ts",
+    "vitest.config.ts",
+    "uno.config.ts"
+  ],
+  "ignore": {
+    "useGitignore": true,
+    "useDefaultPatterns": true,
+    "customPatterns": [
+      "**/*.spec.*",
+      "**/*.test.*",
+      "node_modules/**",
+      "build/**",
+      "dist/**",
+      "data/**",
+      ".codeslay-index.xml",
+      "pnpm-lock.yaml",
+      "public/**",
+      "icons/**",
+      "assets/**",
+      "tests/**",
+      "e2e-tests/**"
+    ]
+  }
+}

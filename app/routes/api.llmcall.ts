@@ -9,11 +9,16 @@ import {
   toTokenLimitError,
 } from '~/lib/.server/api/errors';
 import { readJsonBody } from '~/lib/.server/api/read-body';
-import { REQUEST_LIMITS, asProviderInfo, llmCallRequestSchema, parseBody } from '~/lib/.server/api/schemas';
+import { REQUEST_LIMITS, llmCallRequestSchema, parseBody } from '~/lib/.server/api/schemas';
 import { MAX_TOKENS, PROVIDER_COMPLETION_LIMITS, isReasoningModel } from '~/lib/.server/llm/constants';
 import { toLlmCallResponse } from '~/lib/.server/llm/llmcall-response';
 import { streamText } from '~/lib/.server/llm/stream-text';
-import { getApiKeysFromCookie, getProviderSettingsFromCookie } from '~/lib/api/cookies';
+import {
+  buildServerManagedModelInfo,
+  executeWithAiFallback,
+  readServerAiEnv,
+  resolveServerAiProviderConfig,
+} from '~/lib/codeslay/ai-provider-config.server';
 import { LLMManager } from '~/lib/modules/llm/manager';
 import type { ModelInfo } from '~/lib/modules/llm/types';
 import { createMessage } from '~/lib/persistence/messageMigration';
@@ -94,34 +99,39 @@ async function llmCallAction({ context, request }: ActionFunctionArgs) {
     return toApiErrorResponse(error);
   }
 
-  const { system, message, model, streamOutput } = body;
-  const provider = asProviderInfo(body.provider);
-  const { name: providerName } = provider;
-
-  const cookieHeader = request.headers.get('Cookie');
-  const apiKeys = getApiKeysFromCookie(cookieHeader);
-  const providerSettings = getProviderSettingsFromCookie(cookieHeader);
+  const { system, message, streamOutput } = body;
+  const serverEnv = readServerAiEnv(context.cloudflare?.env);
+  const aiConfig = resolveServerAiProviderConfig(serverEnv);
+  const apiKeys: Record<string, string> = {};
+  const providerSettings: Record<string, IProviderSetting> = {};
 
   if (streamOutput) {
     try {
-      const result = await streamText({
-        options: {
-          system,
+      const result = await executeWithAiFallback(
+        aiConfig,
+        (target) =>
+          streamText({
+            options: {
+              system,
+            },
+            messages: [
+              /*
+               * Cast: createMessage returns the SDK-independent AnyMessage so the
+               * migration module survives the version bump, but the object it
+               * builds is a valid UIMessage.
+               */
+              createMessage({ role: 'user', text: `${message}` }) as unknown as Omit<UIMessage, 'id'>,
+            ],
+            env: context.cloudflare?.env as any,
+            apiKeys,
+            providerSettings,
+            model: target.model,
+            provider: target.provider,
+          }),
+        (_err, fallbackTarget) => {
+          logger.warn(`Primary AI provider failed on /api/llmcall stream; falling back to ${fallbackTarget.provider}`);
         },
-        messages: [
-          /*
-           * Cast: createMessage returns the SDK-independent AnyMessage so the
-           * migration module survives the version bump, but the object it
-           * builds is a valid UIMessage.
-           */
-          createMessage({ role: 'user', text: `${message}` }) as unknown as Omit<UIMessage, 'id'>,
-        ],
-        env: context.cloudflare?.env as any,
-        apiKeys,
-        providerSettings,
-        model,
-        provider: providerName,
-      });
+      );
 
       return new Response(toSafeTextStream(result.textStream), {
         status: 200,
@@ -130,6 +140,8 @@ async function llmCallAction({ context, request }: ActionFunctionArgs) {
         },
       });
     } catch (error: unknown) {
+      const providerName = aiConfig.primary.provider;
+
       if (isTokenLimitFailure(error)) {
         return toApiErrorResponse(toTokenLimitError(providerName));
       }
@@ -141,100 +153,75 @@ async function llmCallAction({ context, request }: ActionFunctionArgs) {
       return toApiErrorResponse(error, providerName);
     }
   } else {
+    let activeProviderName = aiConfig.primary.provider;
+
     try {
-      const models = await getModelList({ apiKeys, providerSettings, serverEnv: context.cloudflare?.env as any });
-      const modelDetails = models.find((m: ModelInfo) => m.name === model);
+      const result = await executeWithAiFallback(
+        aiConfig,
+        async (target) => {
+          activeProviderName = target.provider;
 
-      if (!modelDetails) {
-        throw new ApiError(`Model "${model}" is not available for this provider.`, {
-          status: 400,
-          code: 'unknown_model',
-          isRetryable: false,
-          provider: providerName,
-        });
-      }
+          const providerInfo = LLMManager.getInstance(serverEnv).getProvider(target.provider);
 
-      const dynamicMaxTokens = modelDetails ? getCompletionTokenLimit(modelDetails) : Math.min(MAX_TOKENS, 16384);
+          if (!providerInfo) {
+            throw new ApiError(`Provider "${target.provider}" is not a supported provider.`, {
+              status: 400,
+              code: 'unknown_provider',
+              isRetryable: false,
+              provider: target.provider,
+            });
+          }
 
-      // Validate token limits before making API request
-      const validation = validateTokenLimits(modelDetails, dynamicMaxTokens);
+          const staticMatch = providerInfo.staticModels?.find((m) => m.name === target.model);
+          const dynamicModels = staticMatch
+            ? []
+            : await getModelList({ apiKeys, providerSettings, serverEnv }).catch(() => []);
+          const modelDetails =
+            staticMatch ??
+            dynamicModels.find((m: ModelInfo) => m.name === target.model && m.provider === target.provider) ??
+            buildServerManagedModelInfo(target);
 
-      if (!validation.valid) {
-        throw new ApiError(validation.error!, {
-          status: 400,
-          code: 'token_limit_exceeded',
-          isRetryable: false,
-          provider: providerName,
-        });
-      }
+          const dynamicMaxTokens = getCompletionTokenLimit(modelDetails);
+          const validation = validateTokenLimits(modelDetails, dynamicMaxTokens);
 
-      const providerInfo = LLMManager.getInstance().getProvider(providerName);
+          if (!validation.valid) {
+            throw new ApiError(validation.error!, {
+              status: 400,
+              code: 'token_limit_exceeded',
+              isRetryable: false,
+              provider: target.provider,
+            });
+          }
 
-      if (!providerInfo) {
-        throw new ApiError(`Provider "${provider.name}" is not a supported provider.`, {
-          status: 400,
-          code: 'unknown_provider',
-          isRetryable: false,
-          provider: providerName,
-        });
-      }
+          logger.info(`Generating response Provider: ${target.provider}, Model: ${modelDetails.name}`);
 
-      logger.info(`Generating response Provider: ${provider.name}, Model: ${modelDetails.name}`);
+          const isReasoning = isReasoningModel(modelDetails.name);
+          const baseParams = {
+            system,
+            messages: [
+              {
+                role: 'user' as const,
+                content: `${message}`,
+              },
+            ],
+            model: providerInfo.getModelInstance({
+              model: modelDetails.name,
+              serverEnv: serverEnv as any,
+              apiKeys,
+              providerSettings,
+            }),
+            maxOutputTokens: dynamicMaxTokens,
+            toolChoice: 'none' as const,
+          };
 
-      // DEBUG: Log reasoning model detection
-      const isReasoning = isReasoningModel(modelDetails.name);
-      logger.info(`DEBUG: Model "${modelDetails.name}" detected as reasoning model: ${isReasoning}`);
-
-      /*
-       * v5 folded maxTokens and maxCompletionTokens into maxOutputTokens. The old
-       * keys are no longer read, so keeping them meant no output cap at all.
-       */
-      const tokenParams = { maxOutputTokens: dynamicMaxTokens };
-
-      // Filter out unsupported parameters for reasoning models
-      const baseParams = {
-        system,
-        messages: [
-          {
-            role: 'user' as const,
-            content: `${message}`,
-          },
-        ],
-        model: providerInfo.getModelInstance({
-          model: modelDetails.name,
-          serverEnv: context.cloudflare?.env as any,
-          apiKeys,
-          providerSettings,
-        }),
-        ...tokenParams,
-        toolChoice: 'none' as const,
-      };
-
-      // For reasoning models, set temperature to 1 (required by OpenAI API)
-      const finalParams = isReasoning
-        ? { ...baseParams, temperature: 1 } // Set to 1 for reasoning models (only supported value)
-        : { ...baseParams, temperature: 0 };
-
-      // DEBUG: Log final parameters
-      logger.info(
-        `DEBUG: Final params for model "${modelDetails.name}":`,
-        JSON.stringify(
-          {
-            isReasoning,
-            hasTemperature: 'temperature' in finalParams,
-            hasMaxOutputTokens: 'maxOutputTokens' in finalParams,
-            paramKeys: Object.keys(finalParams).filter((key) => !['model', 'messages', 'system'].includes(key)),
-            tokenParams,
-            finalParams: Object.fromEntries(
-              Object.entries(finalParams).filter(([key]) => !['model', 'messages', 'system'].includes(key)),
-            ),
-          },
-          null,
-          2,
-        ),
+          const finalParams = isReasoning ? { ...baseParams, temperature: 1 } : { ...baseParams, temperature: 0 };
+          return generateText(finalParams);
+        },
+        (_err, fallbackTarget) => {
+          logger.warn(`Primary AI provider failed on /api/llmcall; falling back to ${fallbackTarget.provider}`);
+        },
       );
 
-      const result = await generateText(finalParams);
       logger.info(`Generated response`);
 
       return new Response(JSON.stringify(toLlmCallResponse(result)), {
@@ -250,14 +237,14 @@ async function llmCallAction({ context, request }: ActionFunctionArgs) {
        * message says only "An unexpected error occurred".
        */
       if (isTokenLimitFailure(error)) {
-        return toApiErrorResponse(toTokenLimitError(providerName));
+        return toApiErrorResponse(toTokenLimitError(activeProviderName));
       }
 
       if (error instanceof Error && error.message.includes('API key')) {
-        return toApiErrorResponse(toMissingCredentialError(providerName, error.message));
+        return toApiErrorResponse(toMissingCredentialError(activeProviderName, error.message));
       }
 
-      return toApiErrorResponse(error, providerName);
+      return toApiErrorResponse(error, activeProviderName);
     }
   }
 }

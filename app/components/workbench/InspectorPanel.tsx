@@ -128,21 +128,27 @@ export const InspectorPanel = ({
   };
 
   return (
-    <aside className="absolute right-3 top-14 z-30 flex max-h-[calc(100%-6.5rem)] w-80 flex-col overflow-hidden rounded-xl border border-bolt-elements-borderColor bg-bolt-elements-background-depth-1 shadow-2xl">
-      <header className="flex items-start justify-between gap-2 border-b border-bolt-elements-borderColor px-3 py-2.5">
+    <aside className="cs-inspector-card absolute right-3 top-14 z-30 flex max-h-[calc(100%-6.5rem)] w-80 flex-col overflow-hidden rounded-xl shadow-2xl">
+      <header
+        className="flex items-start justify-between gap-2 border-b px-3 py-2.5"
+        style={{
+          backgroundColor: 'var(--cs-bg-canvas, #FAF6F1)',
+          borderBottomColor: 'var(--cs-border-subtle, #E5DFD7)',
+        }}
+      >
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
-            <span className="inline-block h-2 w-2 rounded-full bg-accent-500" />
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-bolt-elements-textPrimary">
+            <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: 'var(--cs-brand-green, #235451)' }} />
+            <h3 className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--cs-text-primary, #141615)' }}>
               Visual Inspector
             </h3>
           </div>
-          <p className="mt-0.5 truncate font-mono text-[11px] text-bolt-elements-textSecondary">
+          <p className="mt-0.5 truncate font-mono text-[11px]" style={{ color: 'var(--cs-brand-green, #235451)' }}>
             &lt;{selectedElement.tagName.toLowerCase()}&gt;
             {selectedElement.id ? `#${selectedElement.id}` : ''}
           </p>
           {selectedElement.oid && (
-            <p className="truncate font-mono text-[10px] text-bolt-elements-textTertiary" title={selectedElement.oid}>
+            <p className="truncate font-mono text-[10px]" style={{ color: 'var(--cs-text-muted, #5C5E5C)' }} title={selectedElement.oid}>
               {shortOid}
             </p>
           )}
@@ -151,7 +157,7 @@ export const InspectorPanel = ({
           type="button"
           onClick={onClose}
           aria-label="Close visual inspector"
-          className="rounded bg-bolt-elements-background-depth-1 p-1 text-bolt-elements-textSecondary transition-colors hover:bg-bolt-elements-background-depth-2 hover:text-bolt-elements-textPrimary"
+          className="cs-green-pill rounded p-1 text-xs leading-none"
         >
           ×
         </button>
@@ -387,18 +393,25 @@ export const InspectorPanel = ({
         </div>
       </div>
 
-      <footer className="flex gap-2 border-t border-bolt-elements-borderColor p-2.5">
+      <footer
+        className="flex gap-2 border-t p-2.5"
+        style={{
+          backgroundColor: 'var(--cs-bg-canvas, #FAF6F1)',
+          borderTopColor: 'var(--cs-border-subtle, #E5DFD7)',
+        }}
+      >
         <button
           type="button"
           onClick={onResetElement}
-          className="flex-1 rounded-md border border-bolt-elements-borderColor bg-bolt-elements-background-depth-2 px-2 py-1.5 text-xs font-medium text-bolt-elements-textPrimary transition-colors hover:bg-bolt-elements-background-depth-3"
+          className="cs-green-pill flex-1 rounded-md px-2 py-1.5 text-xs font-medium"
         >
           Reset Element
         </button>
         <button
           type="button"
           onClick={onClose}
-          className="flex-1 rounded-md border border-bolt-elements-borderColor bg-bolt-elements-background-depth-2 px-2 py-1.5 text-xs font-medium text-bolt-elements-textSecondary transition-colors hover:bg-bolt-elements-background-depth-3 hover:text-bolt-elements-textPrimary"
+          className="flex-1 rounded-md px-2 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90"
+          style={{ backgroundColor: 'var(--cs-brand-green, #235451)' }}
         >
           Done
         </button>

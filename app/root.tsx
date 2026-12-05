@@ -13,21 +13,22 @@ const toastAnimation = cssTransition({
   exit: 'animated fadeOutRight',
 });
 
-const interStylesheet = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap';
+const interStylesheet =
+  'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap';
 
 export const links: LinksFunction = () => [
-  {
-    rel: 'icon',
-    href: '/favicon.svg',
-    type: 'image/svg+xml',
-  },
+  { rel: 'icon', href: '/favicon.svg?v=2', type: 'image/svg+xml' },
+  { rel: 'alternate icon', href: '/favicon.ico?v=2', sizes: 'any' },
+  { rel: 'apple-touch-icon', href: '/codeslay-icon.svg?v=2' },
 
   // Preload critical styles for faster FCP
   { rel: 'preload', href: tailwindReset, as: 'style' },
   { rel: 'preload', href: globalStyles, as: 'style' },
+  { rel: 'preload', href: codeslayThemeStyles, as: 'style' },
   { rel: 'stylesheet', href: reactToastifyStyles },
   { rel: 'stylesheet', href: tailwindReset },
   { rel: 'stylesheet', href: globalStyles },
+  { rel: 'stylesheet', href: codeslayThemeStyles },
   {
     rel: 'preconnect',
     href: 'https://fonts.googleapis.com',
@@ -144,6 +145,7 @@ import { PerformanceMonitor } from './components/debug/PerformanceMonitor';
 import { journeys, observeWebVitals } from './lib/performance/metrics';
 import { logStore } from './lib/stores/logs';
 import { themeStore } from './lib/stores/theme';
+import codeslayThemeStyles from './styles/codeslay-theme.css?url';
 import globalStyles from './styles/index.scss?url';
 import { stripIndents } from './utils/stripIndent';
 

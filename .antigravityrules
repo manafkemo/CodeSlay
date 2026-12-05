@@ -1,0 +1,17 @@
+# CodeSlay Agent Workspace Rules
+
+1. **Read `CODESLAY_MAP.md` First:**
+   - Before searching the repository broadly or reading feature files, read `CODESLAY_MAP.md` and check `.codeslay-index.xml` (regenerate with `npm run index:code` when needed).
+
+2. **Low-Token Code Navigation & Reading:**
+   - NEVER read entire files longer than 200 lines.
+   - Always locate symbols/call sites first with targeted `grep` (`rg -n`) or `CODESLAY_MAP.md`, then read only the targeted line range (`StartLine`..`EndLine`, usually <= 150 lines).
+
+3. **Modular File Size Discipline:**
+   - Keep every new file under `app/lib/codeslay/` and `app/components/codeslay/` modular and strictly under **200 lines**. Split cohesive sub-responsibilities into separate files rather than growing monoliths.
+
+4. **Keep `CODESLAY_MAP.md` Synchronized:**
+   - Automatically update `CODESLAY_MAP.md` whenever any CodeSlay module, Remix route, or core integration hook is added, moved, or significantly modified.
+
+5. **Preserve Native Theme & Clean Exports:**
+   - Keep `bolt.diy` CSS variables untouched and ensure dev-only instrumentation (`data-cs-oid`, `.codeslay/` shims) never pollutes exported user builds.

@@ -2,7 +2,6 @@ import { useStore } from '@nanostores/react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import React from 'react';
 import { ClientOnly } from 'remix-utils/client-only';
-import { APIKeyManager } from './APIKeyManager';
 import { AttachmentMenu } from './AttachmentMenu';
 import styles from './BaseChat.module.scss';
 import FilePreview from './FilePreview';
@@ -11,15 +10,12 @@ import { SendButton } from './SendButton.client';
 import { SupabaseConnection } from './SupabaseConnection';
 import { TerminalContextAttachments } from './TerminalContextAttachments';
 import { ToolAccessMenu } from './ToolAccessMenu';
-import { ModelSelector } from '~/components/chat/ModelSelector';
 import { SpeechRecognitionButton, VoiceRecorderBar } from '~/components/chat/SpeechRecognition';
-import { IconButton } from '~/components/ui/IconButton';
 import type { ElementInfo } from '~/components/workbench/Inspector';
 import { isGitHubConnected } from '~/lib/stores/githubConnection';
 import { isGitLabConnected } from '~/lib/stores/gitlabConnection';
 import { useMCPStore, type ConnectorId } from '~/lib/stores/mcp';
 import { netlifyConnection } from '~/lib/stores/netlify';
-import { LOCAL_PROVIDERS } from '~/lib/stores/settings';
 import {
   checkSupabaseServerCredential,
   supabaseConnection,
@@ -30,7 +26,6 @@ import { vercelConnection } from '~/lib/stores/vercel';
 import type { DesignScheme } from '~/types/design-scheme';
 import type { ProviderInfo } from '~/types/model';
 import { classNames } from '~/utils/classNames';
-import { PROVIDER_LIST } from '~/utils/constants';
 
 const ExpoQrModal = React.lazy(() =>
   import('~/components/workbench/ExpoQrModal').then((module) => ({ default: module.ExpoQrModal })),
@@ -186,7 +181,7 @@ export const ChatBox: React.FC<ChatBoxProps> = (props) => {
   return (
     <div
       className={classNames(
-        'relative bg-bolt-elements-background-depth-2 backdrop-blur p-3 rounded-lg border border-bolt-elements-borderColor relative w-full max-w-chat mx-auto z-prompt',
+        'cs-prompt-card relative p-3 rounded-xl relative w-full max-w-chat mx-auto z-prompt',
 
         /*
          * {
@@ -206,10 +201,10 @@ export const ChatBox: React.FC<ChatBoxProps> = (props) => {
             gradientUnits="userSpaceOnUse"
             gradientTransform="rotate(-45)"
           >
-            <stop offset="0%" stopColor="#b44aff" stopOpacity="0%"></stop>
-            <stop offset="40%" stopColor="#b44aff" stopOpacity="80%"></stop>
-            <stop offset="50%" stopColor="#b44aff" stopOpacity="80%"></stop>
-            <stop offset="100%" stopColor="#b44aff" stopOpacity="0%"></stop>
+            <stop offset="0%" stopColor="#235451" stopOpacity="0%"></stop>
+            <stop offset="40%" stopColor="#235451" stopOpacity="65%"></stop>
+            <stop offset="50%" stopColor="#EC5D3D" stopOpacity="75%"></stop>
+            <stop offset="100%" stopColor="#EC5D3D" stopOpacity="0%"></stop>
           </linearGradient>
           <linearGradient id="shine-gradient">
             <stop offset="0%" stopColor="white" stopOpacity="0%"></stop>
@@ -221,36 +216,6 @@ export const ChatBox: React.FC<ChatBoxProps> = (props) => {
         <rect className={classNames(styles.PromptEffectLine)} pathLength="100" strokeLinecap="round"></rect>
         <rect className={classNames(styles.PromptShine)} x="48" y="24" width="70" height="1"></rect>
       </svg>
-      <div>
-        <ClientOnly>
-          {() => (
-            <div className={props.isModelSettingsCollapsed ? 'hidden' : ''}>
-              <ModelSelector
-                key={props.provider?.name}
-                model={props.model}
-                setModel={props.setModel}
-                modelList={props.modelList}
-                provider={props.provider}
-                setProvider={props.setProvider}
-                providerList={props.providerList || (PROVIDER_LIST as ProviderInfo[])}
-                apiKeys={props.apiKeys}
-                modelLoading={props.isModelLoading}
-              />
-              {(props.providerList || []).length > 0 &&
-                props.provider &&
-                !LOCAL_PROVIDERS.includes(props.provider.name) && (
-                  <APIKeyManager
-                    provider={props.provider}
-                    apiKey={props.apiKeys[props.provider.name] || ''}
-                    setApiKey={(key) => {
-                      props.onApiKeysChange(props.provider.name, key);
-                    }}
-                  />
-                )}
-            </div>
-          )}
-        </ClientOnly>
-      </div>
       <FilePreview
         files={props.uploadedFiles}
         imageDataList={props.imageDataList}
@@ -287,31 +252,34 @@ export const ChatBox: React.FC<ChatBoxProps> = (props) => {
         </div>
       )}
       <div
-        className={classNames('relative shadow-xs border border-bolt-elements-borderColor backdrop-blur rounded-lg')}
+        className="relative rounded-lg border"
+        style={{
+          borderColor: 'var(--cs-border-subtle, #E5DFD7)',
+          backgroundColor: 'var(--cs-bg-surface, #FFFFFF)',
+        }}
       >
         <textarea
           ref={props.textareaRef}
           disabled={!props.handleInputChange}
           className={classNames(
-            'w-full pl-4 pt-4 pr-16 outline-none resize-none text-bolt-elements-textPrimary placeholder-bolt-elements-textTertiary bg-transparent text-sm',
+            'w-full pl-4 pt-4 pr-16 outline-none resize-none bg-transparent text-sm',
             'transition-all duration-200',
-            'hover:border-bolt-elements-focus',
           )}
           onDragEnter={(e) => {
             e.preventDefault();
-            e.currentTarget.style.border = '2px solid #1488fc';
+            e.currentTarget.style.border = '2px solid var(--cs-brand-green, #235451)';
           }}
           onDragOver={(e) => {
             e.preventDefault();
-            e.currentTarget.style.border = '2px solid #1488fc';
+            e.currentTarget.style.border = '2px solid var(--cs-brand-green, #235451)';
           }}
           onDragLeave={(e) => {
             e.preventDefault();
-            e.currentTarget.style.border = '1px solid var(--bolt-elements-borderColor)';
+            e.currentTarget.style.border = '1px solid var(--cs-border-subtle, #E5DFD7)';
           }}
           onDrop={(e) => {
             e.preventDefault();
-            e.currentTarget.style.border = '1px solid var(--bolt-elements-borderColor)';
+            e.currentTarget.style.border = '1px solid var(--cs-border-subtle, #E5DFD7)';
 
             const files = Array.from(e.dataTransfer.files);
             files.forEach((file) => {
@@ -356,6 +324,7 @@ export const ChatBox: React.FC<ChatBoxProps> = (props) => {
           style={{
             minHeight: props.TEXTAREA_MIN_HEIGHT,
             maxHeight: props.TEXTAREA_MAX_HEIGHT,
+            color: 'var(--cs-text-primary, #141615)',
           }}
           placeholder={
             props.chatMode === 'discuss' ? 'What would you like to discuss?' : 'How can CodeSlay help you today?'
@@ -372,7 +341,6 @@ export const ChatBox: React.FC<ChatBoxProps> = (props) => {
                 attachedTerminalContexts.length > 0
               }
               isStreaming={props.isStreaming}
-              disabled={!props.providerList || props.providerList.length === 0}
               onClick={(event) => {
                 if (props.isStreaming) {
                   props.handleStop?.();
@@ -447,12 +415,8 @@ export const ChatBox: React.FC<ChatBoxProps> = (props) => {
                   type="button"
                   title={props.chatMode === 'discuss' ? 'Discuss Mode' : 'Agent Mode'}
                   className={classNames(
-                    'transition-all flex items-center gap-1 rounded-md px-1.5 py-1 text-xs',
-                    props.chatMode === 'discuss'
-                      ? 'bg-bolt-elements-item-backgroundAccent text-bolt-elements-item-contentAccent'
-                      : props.agentMode
-                        ? 'bg-bolt-elements-item-backgroundAccent text-bolt-elements-item-contentAccent'
-                        : 'bg-bolt-elements-item-backgroundDefault text-bolt-elements-item-contentDefault hover:bg-bolt-elements-item-backgroundActive',
+                    'cs-green-pill transition-all flex items-center gap-1 rounded-md px-2 py-1 text-xs',
+                    (props.chatMode === 'discuss' || props.agentMode) && 'text-[#235451] border-[#235451]',
                   )}
                 >
                   {props.chatMode === 'discuss' ? (
@@ -471,79 +435,50 @@ export const ChatBox: React.FC<ChatBoxProps> = (props) => {
               </DropdownMenu.Trigger>
               <DropdownMenu.Portal>
                 <DropdownMenu.Content
-                  className={classNames(
-                    'min-w-[160px] rounded-lg p-1',
-                    'bg-bolt-elements-background-depth-2',
-                    'border border-bolt-elements-borderColor',
-                    'shadow-lg',
-                    'z-50',
-                  )}
+                  className="cs-modal-surface min-w-[160px] rounded-lg p-1 shadow-lg z-50"
                   sideOffset={5}
                   align="start"
                 >
                   <DropdownMenu.Item
                     className={classNames(
                       'flex items-center gap-2 px-3 py-2 rounded-md text-sm cursor-pointer',
-                      'text-bolt-elements-textPrimary',
-                      'hover:bg-bolt-elements-item-backgroundActive',
-                      'focus:outline-none',
-                      props.chatMode === 'build' && props.agentMode && 'bg-bolt-elements-item-backgroundAccent',
+                      'text-[#141615] hover:bg-[#F2ECE4] focus:outline-none',
+                      props.chatMode === 'build' && props.agentMode && 'bg-[#F2ECE4]',
                     )}
                     onSelect={() => {
                       props.setChatMode?.('build');
                       props.setAgentMode?.(true);
                     }}
                   >
-                    <div className="i-ph:robot text-lg" />
+                    <div className="i-ph:robot text-lg text-[#235451]" />
                     <div className="flex flex-col">
                       <span>Agent</span>
-                      <span className="text-xs text-bolt-elements-textSecondary">Plans & uses tools</span>
+                      <span className="text-xs cs-text-muted">Plans & uses tools</span>
                     </div>
                   </DropdownMenu.Item>
                   <DropdownMenu.Item
                     disabled={!props.chatStarted}
                     className={classNames(
-                      'flex items-center gap-2 px-3 py-2 rounded-md text-sm',
+                      'flex items-center gap-2 px-3 py-2 rounded-md text-sm focus:outline-none',
                       props.chatStarted
-                        ? 'text-bolt-elements-textPrimary hover:bg-bolt-elements-item-backgroundActive cursor-pointer'
-                        : 'text-bolt-elements-textTertiary opacity-50 cursor-not-allowed',
-                      'focus:outline-none',
-                      props.chatMode === 'discuss' && 'bg-bolt-elements-item-backgroundAccent',
+                        ? 'text-[#141615] hover:bg-[#F2ECE4] cursor-pointer'
+                        : 'cs-text-muted opacity-50 cursor-not-allowed',
+                      props.chatMode === 'discuss' && 'bg-[#F2ECE4]',
                     )}
                     onSelect={() => {
                       props.setChatMode?.('discuss');
                       props.setAgentMode?.(false);
                     }}
                   >
-                    <div className="i-ph:chats text-lg" />
+                    <div className="i-ph:chats text-lg text-[#235451]" />
                     <div className="flex flex-col">
                       <span>Discuss</span>
-                      <span className="text-xs text-bolt-elements-textSecondary">Chat without tools</span>
+                      <span className="text-xs cs-text-muted">Chat without tools</span>
                     </div>
                   </DropdownMenu.Item>
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
             </DropdownMenu.Root>
-            <IconButton
-              title="Model Settings"
-              className={classNames('transition-all flex items-center gap-1', {
-                'bg-bolt-elements-item-backgroundAccent text-bolt-elements-item-contentAccent':
-                  props.isModelSettingsCollapsed,
-                'bg-bolt-elements-item-backgroundDefault text-bolt-elements-item-contentDefault':
-                  !props.isModelSettingsCollapsed,
-              })}
-              onClick={() => props.setIsModelSettingsCollapsed(!props.isModelSettingsCollapsed)}
-              disabled={!props.providerList || props.providerList.length === 0}
-            >
-              {props.isModelSettingsCollapsed ? (
-                <span className="text-xs" title={props.model}>
-                  {props.model && props.model.length > 25 ? `${props.model.slice(0, 22)}...` : props.model}
-                </span>
-              ) : (
-                <span className="text-xs">Model Settings</span>
-              )}
-              <div className={`i-ph:caret-${props.isModelSettingsCollapsed ? 'right' : 'down'} text-lg`} />
-            </IconButton>
           </div>
           {props.qrModalOpen && (
             <React.Suspense fallback={null}>
